@@ -1,0 +1,177 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User Model
+model User {
+  id                Int                  @id @default(autoincrement())
+  email             String               @unique
+  phone             String               @unique
+  passwordHash      String               @map("password_hash")
+  fullName          String               @map("full_name")
+  profilePicUrl     String?              @map("profile_pic_url")
+  userType          UserType             @default(BOTH) @map("user_type")
+  isVerified        Boolean              @default(false) @map("is_verified")
+  isActive          Boolean              @default(true) @map("is_active")
+  
+  // Relations
+  properties        Property[]
+  favorites         Favorite[]
+  sentMessages      Message[]            @relation("sentMessages")
+  receivedMessages  Message[]            @relation("receivedMessages")
+  verification      VerificationRequest?
+  adminLogs         AdminLog[]
+  
+  // Timestamps
+  createdAt         DateTime             @default(now()) @map("created_at")
+  updatedAt         DateTime             @updatedAt @map("updated_at")
+
+  @@map("users")
+}
+
+enum UserType {
+  OWNER
+  RENTER
+  BOTH
+}
+
+// Property Model
+model Property {
+  id              Int                 @id @default(autoincrement())
+  ownerId         Int                 @map("owner_id")
+  title           String
+  description     String?
+  address         String
+  city            String
+  latitude        Float?
+  longitude       Float?
+  propertyType    PropertyType        @map("property_type")
+  bedrooms        Int
+  bathrooms       Int
+  pricePerMonth   Float               @map("price_per_month")
+  securityDeposit Float?              @map("security_deposit")
+  rules           String?
+  amenities       String[]
+  status          PropertyStatus      @default(AVAILABLE)
+  availableFrom   DateTime?           @map("available_from")
+  
+  // Relations
+  owner           User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  photos          PropertyPhoto[]
+  favorites       Favorite[]
+  messages        Message[]
+  
+  // Timestamps
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+
+  @@map("properties")
+}
+
+enum PropertyType {
+  APARTMENT
+  HOUSE
+  ROOM
+  COMMERCIAL
+}
+
+enum PropertyStatus {
+  AVAILABLE
+  RENTED
+  UNAVAILABLE
+}
+
+// Property Photos
+model PropertyPhoto {
+  id            Int       @id @default(autoincrement())
+  propertyId    Int       @map("property_id")
+  photoUrl      String    @map("photo_url")
+  isPrimary     Boolean   @default(false) @map("is_primary")
+  displayOrder  Int       @default(0) @map("display_order")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  property      Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@map("property_photos")
+}
+
+// Favorites
+model Favorite {
+  id          Int       @id @default(autoincrement())
+  userId      Int       @map("user_id")
+  propertyId  Int       @map("property_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  property    Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, propertyId])
+  @@map("favorites")
+}
+
+// Messages
+model Message {
+  id          Int       @id @default(autoincrement())
+  senderId    Int       @map("sender_id")
+  receiverId  Int       @map("receiver_id")
+  propertyId  Int       @map("property_id")
+  messageText String    @map("message_text")
+  isRead      Boolean   @default(false) @map("is_read")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  sender      User      @relation("sentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver    User      @relation("receivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+  property    Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@map("messages")
+}
+
+// Verification Requests
+model VerificationRequest {
+  id                  Int                 @id @default(autoincrement())
+  userId              Int                 @unique @map("user_id")
+  idFrontUrl          String?             @map("id_front_url")
+  idBackUrl           String?             @map("id_back_url")
+  additionalDocsUrls  String[]            @map("additional_docs_urls")
+  status              VerificationStatus  @default(PENDING)
+  reviewedBy          Int?                @map("reviewed_by")
+  reviewedAt          DateTime?           @map("reviewed_at")
+  notes               String?
+  
+  // Relations
+  user                User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  admin               User?               @relation(fields: [reviewedBy], references: [id])
+  
+  // Timestamps
+  createdAt           DateTime            @default(now()) @map("created_at")
+  updatedAt           DateTime            @updatedAt @map("updated_at")
+
+  @@map("verification_requests")
+}
+
+enum VerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// Admin Logs
+model AdminLog {
+  id          Int      @id @default(autoincrement())
+  adminId     Int?     @map("admin_id")
+  action      String
+  tableName   String?  @map("table_name")
+  recordId    Int?     @map("record_id")
+  details     Json?
+  ipAddress   String?  @map("ip_address")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  admin       User?    @relation(fields: [adminId], references: [id], onDelete: SetNull)
+
+  @@map("admin_logs")
+}
